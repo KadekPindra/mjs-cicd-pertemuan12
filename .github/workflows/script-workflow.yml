@@ -1,0 +1,80 @@
+name: Script Workflow (Lint, Security, Test, Env)
+
+# Pemicu: push dan pull request ke cabang main, serta eksekusi manual
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    # Define the environment variable for the entire job
+    env:
+      REQUIRED_VAR: "workflow_value"
+
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v4
+
+      - name: Ensure script is executable
+        run: chmod +x scripts/my-script.sh
+
+      # --- LINTING STAGE ---
+      - name: Install ShellCheck (Linter)
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+
+      - name: Run ShellCheck on the script
+        run: shellcheck scripts/my-script.sh
+
+      # --- SECURITY STAGE (using Flawfinder) ---
+      - name: Install Flawfinder (SAST Tool)
+        run: sudo apt-get install -y flawfinder
+
+      - name: Run Flawfinder security scan on script
+        run: flawfinder scripts/my-script.sh
+
+      - name: Run Flawfinder security scan on C source
+        run: flawfinder src/
+
+      # --- TESTING STAGE ---
+      - name: Compile C program
+        run: gcc -Wall -Wextra -o salam src/salam.c
+
+      - name: Run C program
+        run: ./salam Pindra
+
+      - name: Show test message
+        run: echo "Running simple test assertion..."
+
+      - name: Execute Test Script
+        run: ./scripts/my-script.sh
+
+  package-and-deploy:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v4
+
+      - name: Install zip utility
+        run: sudo apt-get update && sudo apt-get install -y zip
+
+      - name: Create a deployable ZIP archive
+        run: zip -r workflow_script_package.zip scripts/ src/
+
+      - name: Upload ZIP file as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: script-artifact
+          path: workflow_script_package.zip
